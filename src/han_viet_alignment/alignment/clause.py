@@ -1,6 +1,6 @@
 """Tách một cặp câu phiên âm ↔ dịch nghĩa thành các cặp mệnh đề nhỏ hơn (HD 3.1: ưu tiên đơn vị nhỏ nhất).
 
-Sau bước dóng cấp câu (pa_dn.py), mỗi cặp thường còn nhiều mệnh đề ngăn bởi , ; : (vd 'Tứ kim phi thừa cảnh
+Sau bước dóng cấp câu (pa_dn.py), mỗi cặp có thể còn nhiều vế ngăn bởi ; : (không cắt ở dấu phẩy; vd 'Tứ kim phi thừa cảnh
 mệnh, miến niệm thần hưu.' ↔ 'Nay trẫm gánh vâng mệnh lớn, nhớ nghĩ ơn thần.'). Ở đây chia tiếp hai vế tại
 dấu câu rồi quy hoạch động chọn cách ghép mệnh đề (a : b) sao cho được nhiều cặp nhất mà vẫn đúng nghĩa:
 
@@ -20,7 +20,8 @@ from collections import Counter
 
 from ..common.text import syllables
 
-_CLAUSE_END = re.compile(r"(?<=[,;:.!?])[\"'”’)\]]*\s+")
+# Câu/vế chỉ kết thúc ở ; : . ! ? — không cắt ở dấu phẩy.
+_CLAUSE_END = re.compile(r"(?<=[;:.!?])[\"'”’)\]]*\s+")
 _STOP = {unicodedata.normalize("NFD", w).encode("ascii", "ignore").decode().replace("đ", "d")
          for w in """và của cho là thì mà đã được các những này kia ấy nay đó rằng vậy cũng như với để ở tại
          trong ngoài trên dưới vì nên khi lại đều có không một hai ba ta người việc ra vào theo từ đến tới

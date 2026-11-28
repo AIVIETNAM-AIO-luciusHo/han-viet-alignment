@@ -14,13 +14,15 @@ from .clause import refine_pair
 from .han_pa import _align
 
 _SENT = re.compile(r"(?<=\.)\s+(?=[A-ZÀ-ỸĐ0-9])")
-_N_INS = re.compile(r"^(\d+) chữ Hán OCR chưa nhận được, ghi □; cần đối chiếu ảnh gốc để nhập lại\.$")
-_N_PRE = re.compile(r"^(\d+) chữ Hán không đọc được \(OCR hoặc nguồn khuyết\), ghi □; cần đối chiếu ảnh gốc\.$")
+# ghi_chu chỉ ghi sự việc; các mẫu chấp nhận cả dạng cũ có đuôi '; cần đối chiếu ảnh…'.
+_ANH = r"(?:; cần đối chiếu ảnh(?: gốc)?(?: để nhập lại)?)?"
+_N_INS = re.compile(r"^(\d+) chữ Hán OCR chưa nhận được, ghi □" + _ANH + r"\.$")
+_N_PRE = re.compile(r"^(\d+) chữ Hán không đọc được \(OCR hoặc nguồn khuyết\), ghi □" + _ANH + r"\.$")
 _SUA_PA = re.compile(r"^Sửa phiên âm lỗi OCR theo chữ Hán: (.*)\.$")
-_SUA_HAN = re.compile(r"^Sửa chữ Hán OCR theo phiên âm \(chữ gần giống/cụm từ lặp\): (.*); cần đối chiếu ảnh\.$")
-_CHE = re.compile(r"^\d+ chữ Hán OCR sai \(không khớp âm: (.*)\), ghi □; cần đối chiếu ảnh gốc\.$")
+_SUA_HAN = re.compile(r"^Sửa chữ Hán OCR theo phiên âm \(chữ gần giống/cụm từ lặp\): (.*?)" + _ANH + r"\.$")
+_CHE = re.compile(r"^\d+ chữ Hán OCR sai \(không khớp âm: (.*)\), ghi □" + _ANH + r"\.$")
 _PA_THIEU = re.compile(r"^Phiên âm thiếu (\d+) âm tiết so với bản Hán \(OCR đọc: (.*)\), ghi □ ở cả chữ Hán và "
-                       r"phiên âm; cần đối chiếu ảnh\.$")
+                       r"phiên âm" + _ANH + r"\.$")
 _DN_MISS = "Bản dịch khuyết đoạn tương ứng, ghi [...]."
 
 
@@ -138,17 +140,16 @@ def distribute_notes(note: str, subs: list[dict]) -> list[list[str]]:
         if boxes - k_ins - k_pre > 0:  # phòng hờ: số đếm cũ không đủ
             k_pre += boxes - k_ins - k_pre
         if k_ins:
-            notes.append(f"{k_ins} chữ Hán OCR chưa nhận được, ghi □; cần đối chiếu ảnh gốc để nhập lại.")
+            notes.append(f"{k_ins} chữ Hán OCR chưa nhận được, ghi □.")
         if k_pre:
-            notes.append(f"{k_pre} chữ Hán không đọc được (OCR hoặc nguồn khuyết), ghi □; cần đối chiếu ảnh gốc.")
+            notes.append(f"{k_pre} chữ Hán không đọc được (OCR hoặc nguồn khuyết), ghi □.")
         if sua_pa[r]:
             notes.append("Sửa phiên âm lỗi OCR theo chữ Hán: " + ", ".join(sua_pa[r]) + ".")
         if sua_han[r]:
-            notes.append("Sửa chữ Hán OCR theo phiên âm (chữ gần giống/cụm từ lặp): " + ", ".join(sua_han[r])
-                         + "; cần đối chiếu ảnh.")
+            notes.append("Sửa chữ Hán OCR theo phiên âm (chữ gần giống/cụm từ lặp): " + ", ".join(sua_han[r]) + ".")
         if che[r]:
             notes.append(f"{len(che[r])} chữ Hán OCR sai (không khớp âm: " + ", ".join(che[r])
-                         + "), ghi □; cần đối chiếu ảnh gốc.")
+                         + "), ghi □.")
         final.append(notes + out[r])
     return final
 
@@ -183,3 +184,94 @@ def renumber(rows: list[dict]) -> tuple[list[dict], dict[str, list[str]]]:
         mapping.setdefault(r["sent_id"], []).append(new)
         out.append({**r, "sent_id": new})
     return out, mapping
+
+
+# ---------- gộp ngược: cặp mệnh đề -> cặp câu (dóng theo câu, HD 3.1) ----------
+
+# Câu (vế) chỉ kết thúc ở ; : . ! ? … — không cắt ở dấu phẩy.
+_END = re.compile(r"[;:.!?…][\"'”’)\]]*\s*$")
+# Công thức luôn mở đầu câu sắc phong (như segment._PA_START/_DN_START, thêm 'Sắc/Chiếu/Chế' đầu văn bản):
+# OCR hay mất dấu chấm trước các công thức này.
+_PA_HEAD = re.compile(r"^(?:(?i:hướng\s+lai|tứ\s+kim|khâm\s+tai)|Hộ\s+quốc|HỘ\s+QUỐC|Nhưng\s+chuẩn|Sắc|Chiếu|Chế)\b")
+_DN_HEAD = re.compile(r"^(?:Từ\s+trước\s+tới\s+nay|Nay\s+trẫm|Lại\s+chuẩn|Kính\s+cẩn\s+thay|Trong\s+việc\s+giúp\s+nước|"
+                      r"Ngày\s+(?:\d|mồng|mùng))\b")
+_COUNT = re.compile(r"^(\d+) (.+)$")
+_LIST = re.compile(r"^(Sửa [^:]*): (.*?)(; [^:]*)?\.$")
+
+
+def _ends(r: dict) -> bool:
+    """Ranh giới sau dòng r là cuối câu khi CẢ phiên âm và dịch nghĩa tận cùng bằng ; : . ! ? (dịch nghĩa
+    khuyết '[...]' thì chỉ xét phiên âm)."""
+    dn = r["dich_nghia"].strip()
+    return bool(_END.search(r["phien_am"])) and (not dn or dn.endswith(DN_MISSING) or bool(_END.search(dn)))
+
+
+def sentence_groups(rows: list[dict]) -> list[list[dict]]:
+    """Chia các dòng của một văn bản (theo thứ tự) thành nhóm, mỗi nhóm là một câu: gộp các dòng nối nhau ở dấu
+    phẩy. Câu kết thúc khi _ends(dòng), hoặc khi dòng sau mở đầu bằng công thức đầu câu (Hộ quốc…, Nay trẫm…,
+    Ngày…) vì OCR hay mất dấu câu trước các công thức này."""
+    groups: list[list[dict]] = []
+    cur: list[dict] = []
+    for r in rows:
+        if cur and (_PA_HEAD.match(r["phien_am"]) or _DN_HEAD.match(r["dich_nghia"])):
+            groups.append(cur)
+            cur = []
+        cur.append(r)
+        if _ends(r):
+            groups.append(cur)
+            cur = []
+    if cur:
+        groups.append(cur)
+    return groups
+
+
+def merge_notes(notes: list[str]) -> str:
+    """Gộp ghi_chu của các dòng con: cộng số ở câu cùng nội dung ('1 chữ Hán … ghi □.'), nối danh sách sửa lỗi
+    cùng loại ('Sửa phiên âm lỗi OCR theo chữ Hán: a, b.'), bỏ câu trùng."""
+    order: list[str] = []
+    counts: dict[str, int] = {}
+    lists: dict[str, tuple[list[str], str]] = {}
+    for note in notes:
+        for p in (x.strip() for x in _SENT.split(note.strip())):
+            if not p:
+                continue
+            if m := _COUNT.match(p):
+                key = "#" + m.group(2)
+                counts[key] = counts.get(key, 0) + int(m.group(1))
+            elif m := _LIST.match(p):
+                key = "@" + m.group(1)
+                items, tail = lists.get(key, ([], m.group(3) or ""))
+                items.extend(_items(m.group(2)))
+                lists[key] = (items, tail)
+            else:
+                key = p
+            if key not in order:
+                order.append(key)
+    out = []
+    for k in order:
+        if k.startswith("#"):
+            out.append(f"{counts[k]} {k[1:]}")
+        elif k.startswith("@"):
+            items, tail = lists[k]
+            out.append(f"{k[1:]}: {', '.join(dict.fromkeys(items))}{tail}.")
+        else:
+            out.append(k)
+    return " ".join(out)
+
+
+def merge_group(group: list[dict]) -> dict:
+    """Gộp các dòng con của một câu thành một dòng (giữ nguyên nội dung đã sửa tay)."""
+    if len(group) == 1:
+        return dict(group[0])
+
+    def join(col: str, sep: str) -> str:
+        parts: list[str] = []
+        for r in group:
+            v = r[col].strip()
+            if v and not (v == DN_MISSING and parts and parts[-1].endswith(DN_MISSING)):
+                parts.append(v)
+        return sep.join(parts)
+
+    return {**group[0], "han": join("han", ""), "phien_am": clean_cell(join("phien_am", " ")),
+            "dich_nghia": clean_cell(join("dich_nghia", " ")),
+            "ghi_chu": clean_cell(merge_notes([r["ghi_chu"] for r in group]))}

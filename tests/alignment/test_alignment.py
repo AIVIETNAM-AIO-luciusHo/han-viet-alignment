@@ -218,10 +218,13 @@ class PipelineTests(unittest.TestCase):
         self.assertIn("□", rows[1]["ghi_chu"])
 
     def test_refine_splits_clauses(self):
-        # HD 3.1: đơn vị nhỏ nhất — mệnh đề ngăn bởi dấu phẩy được tách khi hai vế tương ứng rõ ràng
+        # Câu chỉ kết thúc ở ; : . ! ? — không tách ở dấu phẩy
         rows, _ = align_document(DOC, READ)
-        self.assertEqual([r["han"] for r in rows], ["敕神其相佑", "保我黎民", "欽哉", "嗣德柒年拾月拾壹日"])
-        self.assertEqual([r["sent_id"] for r in rows], [f"R9999.001.{k}" for k in range(1, 5)])
+        self.assertEqual([r["han"] for r in rows], ["敕神其相佑保我黎民", "欽哉", "嗣德柒年拾月拾壹日"])
+        self.assertEqual([r["sent_id"] for r in rows], [f"R9999.001.{k}" for k in range(1, 4)])
+        from han_viet_alignment.alignment.clause import refine_pair
+        out = refine_pair("Thần kỳ tướng hựu; bảo ngã lê dân.", "Mong thần hãy phù hộ; che chở dân ta.")
+        self.assertEqual(out, [("Thần kỳ tướng hựu;", "Mong thần hãy phù hộ;"), ("bảo ngã lê dân.", "che chở dân ta.")])
 
     def test_refine_merges_reordered_lists(self):
         from han_viet_alignment.alignment.clause import refine_pair
@@ -233,8 +236,8 @@ class PipelineTests(unittest.TestCase):
     def test_split_existing_row_keeps_content_and_notes(self):
         from han_viet_alignment.alignment.refine_rows import split_row
         row = {"sent_id": "R9999.001.1", "doc_id": "R9999.001", "doc_type": "sac_phong",
-               "han": "敕神其□佑保我黎民", "phien_am": "Sắc. Thần kỳ tướng hựu, bảo ngã lê dân.",
-               "dich_nghia": "Sắc. Mong thần hãy phù hộ, che chở dân ta.",
+               "han": "敕神其□佑保我黎民", "phien_am": "Sắc. Thần kỳ tướng hựu; bảo ngã lê dân.",
+               "dich_nghia": "Sắc. Mong thần hãy phù hộ; che chở dân ta.",
                "ghi_chu": "1 chữ Hán OCR sai (không khớp âm: 相≠tướng), ghi □; cần đối chiếu ảnh gốc."}
         subs = split_row(row, READ)
         self.assertEqual([s["han"] for s in subs], ["敕神其□佑", "保我黎民"])
@@ -304,7 +307,7 @@ class TeacherSampleTests(unittest.TestCase):
                     k += 1
                 self.assertEqual(" ".join(pa), gr["phien_am"], gr["sent_id"])
                 self.assertEqual(" ".join(dn), gr["dich_nghia"], gr["sent_id"])
-        self.assertGreater(total, 1.5 * len(gold))
+        self.assertGreaterEqual(total, len(gold))
 
 
 if __name__ == "__main__":

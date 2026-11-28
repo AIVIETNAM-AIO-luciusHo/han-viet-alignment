@@ -18,8 +18,11 @@ Cách dùng:
     # 3. Chỉ chạy kiểm tra trên file hiện có
     python dong_hang.py --ma-sach R1001 --check-only
 
-    # 4. Tách file đã có (giữ bản sửa tay) thành cặp mệnh đề nhỏ nhất (tại , ; :)
-    python dong_hang.py --ma-sach R1001 --tach-menh-de
+    # 4. Gộp file đã có (giữ bản sửa tay) từ cặp mệnh đề về cặp câu (dóng theo câu, HD 3.1)
+    python dong_hang.py --ma-sach R1001 --gop-theo-cau
+
+Bản nháp mặc định dóng theo câu (. ! ?). --menh-de: tách tiếp thành cặp mệnh đề (tại , ; :) như bản cũ;
+--tach-menh-de: làm việc đó trên file đã có.
 """
 from __future__ import annotations
 
@@ -40,7 +43,8 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from han_viet_alignment.alignment.cleaning import clean_han, clean_phien_am  # noqa: E402
 from han_viet_alignment.alignment.han_pa import match_score, reading_stats  # noqa: E402
-from han_viet_alignment.alignment.refine_rows import renumber, split_row  # noqa: E402
+from han_viet_alignment.alignment.refine_rows import (  # noqa: E402
+    merge_group, renumber, sentence_groups, split_row)
 from han_viet_alignment.alignment.pipeline import (  # noqa: E402
     COLUMNS, REVIEW_COLUMNS, DocInput, align_document, build_memory, summarize)
 from han_viet_alignment.common.dictionary import DEFAULT_DICT, load_readings  # noqa: E402
@@ -164,6 +168,72 @@ def tach_menh_de(tsv: Path, xlsx: Path, ma: str, readings) -> list[dict]:
     return new_rows
 
 
+def gop_theo_cau(tsv: Path, xlsx: Path, ma: str, readings) -> list[dict]:
+    """Gộp các dòng của file đã có (giữ sửa tay) thành cặp câu: câu chỉ kết thúc ở ; : . ! ?, các dòng nối nhau ở
+    dấu phẩy được gộp (refine_rows.sentence_groups). Chỉ gộp, không tách lại, nên ghi_chu không bị chia sai chỗ.
+    Trạng thái duyệt (fix_ui) của dòng gộp chỉ giữ mục mà mọi dòng con đã duyệt; cảnh báo review.tsv lấy hợp.
+    Bản cũ lưu ở workspace/<MA_SACH>/truoc_gop_theo_cau/."""
+    rows = read_edited(tsv)
+    ws = ROOT / "workspace" / ma
+    bak = ws / "truoc_gop_theo_cau"
+    bak.mkdir(parents=True, exist_ok=True)
+    review_json = tsv.parent / f"{ma}_review.json"
+    review_tsv = ws / "review.tsv"
+    for f in (tsv, xlsx, review_json, review_tsv):
+        if f.exists():
+            shutil.copy2(f, bak / f.name)
+
+    by_doc: dict[str, list[dict]] = {}
+    for r in rows:
+        by_doc.setdefault(r["doc_id"], []).append(r)
+
+    new_rows: list[dict] = []
+    olds_of: dict[str, list[str]] = {}
+    for doc, rs in by_doc.items():
+        for k, g in enumerate(sentence_groups(rs), 1):
+            nid = f"{doc}.{k}"
+            new_rows.append({**merge_group(g), "sent_id": nid})
+            olds_of[nid] = [r["sent_id"] for r in g]
+
+    if review_json.exists():
+        old = json.loads(review_json.read_text(encoding="utf-8"))
+        new = {}
+        for nid, olds in olds_of.items():
+            entries = [old.get(o) for o in olds]
+            if not all(entries):
+                continue
+            keys = set.intersection(*(set(e) for e in entries))
+            if keys:
+                new[nid] = {key: max((e[key] for e in entries), key=lambda v: v.get("at", "")) for key in sorted(keys)}
+        review_json.write_text(json.dumps(new, ensure_ascii=False, indent=1, sort_keys=True), encoding="utf-8")
+    if review_tsv.exists():
+        with review_tsv.open(encoding="utf-8") as f:
+            old_rv = {r["sent_id"]: r for r in csv.DictReader(f, delimiter="\t", quoting=csv.QUOTE_NONE)}
+        review = []
+        for r in new_rows:
+            n_han, n_syl, ok, counted, bad = reading_stats(r["han"], r["phien_am"], readings)
+            warns = [w for o in olds_of[r["sent_id"]] for w in old_rv.get(o, {}).get("canh_bao", "").split()
+                     if not w.startswith(("LECH_SO_CHU", "KHOP_AM"))]
+            warns = list(dict.fromkeys(warns))
+            if n_han != n_syl:
+                warns.append(f"LECH_SO_CHU({n_han}/{n_syl})")
+            elif counted and ok / counted < 0.95:
+                warns.append("KHOP_AM_DUOI_95")
+            review.append({"sent_id": r["sent_id"], "co": "x" if warns else "", "so_chu_han": str(n_han),
+                           "so_am_tiet": str(n_syl), "khop_am": f"{ok}/{counted}" if n_han == n_syl else "",
+                           "chu_lech": "; ".join(bad), "canh_bao": " ".join(warns)})
+        write_tsv(review_tsv, review, REVIEW_COLUMNS)
+
+    write_tsv(ws / "gop_theo_cau_map.tsv",
+              [{"sent_id_cu": o, "sent_id_moi": nid} for nid, olds in olds_of.items() for o in olds],
+              ["sent_id_cu", "sent_id_moi"])
+    write_tsv(tsv, new_rows, COLUMNS)
+    write_xlsx(xlsx, new_rows, COLUMNS)
+    print(f"[✓] Gộp theo câu (chỉ cắt ở ; : . ! ?): {len(rows)} -> {len(new_rows)} cặp. Bản cũ: {bak}")
+    print(f"    Ánh xạ sent_id cũ -> mới: {ws / 'gop_theo_cau_map.tsv'}")
+    return new_rows
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Dóng hàng Hán – phiên âm – dịch nghĩa và xuất TSV/XLSX")
     ap.add_argument("--ma-sach", required=True, help="Mã sách, vd R1001")
@@ -176,9 +246,11 @@ def main() -> None:
     ap.add_argument("--sync", choices=["xlsx", "tsv"], help="Đọc bản đã sửa tay, chuẩn hóa rồi ghi lại cả TSV và XLSX")
     ap.add_argument("--check-only", action="store_true", help="Chỉ kiểm tra file hiện có")
     ap.add_argument("--tach-menh-de", action="store_true",
-                    help="Tách file đã có (giữ sửa tay) thành cặp mệnh đề nhỏ nhất tại , ; : rồi ghi lại TSV + XLSX")
-    ap.add_argument("--theo-cau", action="store_true",
-                    help="Khi tạo bản nháp: chỉ dóng cấp câu (. ! ?), không tách tiếp thành mệnh đề")
+                    help="Tách file đã có (giữ sửa tay) thành cặp nhỏ nhất tại ; : (không cắt ở dấu phẩy) rồi ghi lại TSV + XLSX")
+    ap.add_argument("--gop-theo-cau", action="store_true",
+                    help="Gộp file đã có (giữ sửa tay) thành cặp câu: chỉ cắt ở ; : . ! ?, gộp các dòng nối nhau ở dấu phẩy")
+    ap.add_argument("--menh-de", action="store_true", help=argparse.SUPPRESS)  # nay luôn tách tại ; : ; giữ cho lệnh cũ
+    ap.add_argument("--theo-cau", action="store_true", help=argparse.SUPPRESS)  # nay là mặc định; giữ cho lệnh cũ
     ap.add_argument("--no-check", action="store_true", help="Không chạy script kiểm tra của giáo viên")
     ap.add_argument("--no-correct", action="store_true",
                     help="Không tự sửa lỗi OCR (chữ Hán gần giống/cụm từ lặp, âm tiết phiên âm hỏng)")
@@ -199,6 +271,11 @@ def main() -> None:
 
     if args.check_only:
         sys.exit(run_checker(tsv, xlsx, Path(args.dict)))
+
+    if args.gop_theo_cau:
+        rows = gop_theo_cau(tsv, xlsx, ma, readings)
+        print_summary(summarize(rows, readings))
+        sys.exit(0 if args.no_check else run_checker(tsv, xlsx, Path(args.dict)))
 
     if args.tach_menh_de:
         rows = tach_menh_de(tsv, xlsx, ma, readings)
@@ -228,7 +305,7 @@ def main() -> None:
     rows, review = [], []
     for d in docs:
         r, rv = align_document(d, readings, args.doc_type, memory=memory,
-                               correct=not args.no_correct, mask=not args.no_mask, refine=not args.theo_cau)
+                               correct=not args.no_correct, mask=not args.no_mask, refine=True)
         rows.extend(r)
         review.extend(rv)
         flagged = sum(1 for x in rv if x["co"])

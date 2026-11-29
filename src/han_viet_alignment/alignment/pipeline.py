@@ -144,11 +144,12 @@ def align_document(doc: DocInput, readings: Readings, default_doc_type: str = "s
         notes = []
         n_box = r["han"].count(MISSING)
         if r["inserted"]:
-            notes.append(f"{r['inserted']} chữ Hán OCR chưa nhận được, ghi □.")
+            notes.append(f"{r['inserted']} chữ Hán OCR chưa nhận được, ghi □; cần đối chiếu ảnh gốc để nhập lại.")
         pre_box = n_box - r["inserted"] - r["masked"]
         if pre_box > 0:
             # □ có sẵn trong đầu vào: không biết do OCR bỏ sót hay nguồn khuyết -> người xác định theo ảnh
-            notes.append(f"{pre_box} chữ Hán không đọc được (OCR hoặc nguồn khuyết), ghi □.")
+            notes.append(f"{pre_box} chữ Hán không đọc được (OCR hoặc nguồn khuyết), ghi □; "
+                         "cần đối chiếu ảnh gốc.")
         notes.extend(r["notes"])
         if DN_MISSING in r["dn"]:
             notes.append("Bản dịch khuyết đoạn tương ứng, ghi [...].")

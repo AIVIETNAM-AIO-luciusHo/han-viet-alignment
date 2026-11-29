@@ -252,6 +252,10 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual([s["han"] for s in subs], ["敕神其□佑", "保我黎民"])
         self.assertIn("相≠tướng", subs[0]["ghi_chu"])
         self.assertEqual(subs[1]["ghi_chu"], "")
+        # chưa ai đối chiếu ảnh thì dòng con vẫn phải mang dấu này, kể cả khi ghi chú đầu vào thiếu đuôi
+        row["ghi_chu"] = "1 chữ Hán OCR sai (không khớp âm: 相≠tướng), ghi □."
+        for r in (row, {**row, "ghi_chu": subs[0]["ghi_chu"]}):
+            self.assertIn("cần đối chiếu ảnh gốc", split_row(r, READ)[0]["ghi_chu"])
 
     def test_missing_translation_marked(self):
         rows, _ = align_document(DocInput("R9999.003", DOC.han, DOC.phien_am, ""), READ)

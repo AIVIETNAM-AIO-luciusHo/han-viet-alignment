@@ -62,8 +62,8 @@ Chạy thử vài trang, xem ảnh trong `R1001/02_ocr_tho/`, ổn rồi mới c
 ```powershell
 .\venv\Scripts\python.exe dong_hang.py --ma-sach R1001
 ```
-Script tự làm sạch, tách câu, dóng Hán – phiên âm – dịch nghĩa. **Câu chỉ kết thúc ở `; : . ! ?`, không cắt ở dấu
-phẩy**: cặp câu dài được tách tiếp tại `; :` khi hai vế tương ứng rõ ràng. Chữ OCR sai mà không có bằng chứng để sửa
+Script tự làm sạch, tách câu, dóng Hán – phiên âm – dịch nghĩa. **Câu chỉ kết thúc ở `; . ! ?`, không cắt ở dấu
+phẩy**: cặp câu dài được tách tiếp tại `;` khi hai vế tương ứng rõ ràng. Chữ OCR sai mà không có bằng chứng để sửa
 thì ghi □.
 
 Kết quả:
@@ -77,7 +77,7 @@ nguyên phần đã sửa và ghi chú:
 ```powershell
 .\venv\Scripts\python.exe dong_hang.py --ma-sach R1001 --gop-theo-cau
 ```
-**File đã sửa tay nhưng còn câu dài chưa tách ở `; :`?** Tách tại chỗ, giữ nguyên phần đã sửa:
+**File đã sửa tay nhưng còn câu dài chưa tách ở `;`?** Tách tại chỗ, giữ nguyên phần đã sửa:
 ```powershell
 .\venv\Scripts\python.exe dong_hang.py --ma-sach R1001 --tach-menh-de
 ```
@@ -120,7 +120,7 @@ Muốn chỉ rõ file thì dùng `--han` / `--viet`.
 .\venv\Scripts\python.exe dong_hang_song_ngu.py --ma-sach R13128 --force      # chạy lại (mất bản sửa tay)
 .\venv\Scripts\python.exe dong_hang_song_ngu.py --ma-sach R13128 --sync xlsx  # sau khi sửa tay file Excel
 ```
-Script dóng đoạn ↔ đoạn rồi dóng theo câu: câu chỉ kết thúc ở `. ? ! ; :` (Hán `。？！；：`, cả trong lời dẫn), không cắt ở dấu phẩy; mỗi câu dịch ghép với các câu Hán liên tiếp tương ứng. Mốc khớp là âm Hán-Việt của tên người,
+Script dóng đoạn ↔ đoạn rồi dóng theo câu: câu chỉ kết thúc ở `. ? ! ;` (Hán `。？！；`, cả trong lời dẫn), không cắt ở dấu phẩy, dấu hai chấm; mỗi câu dịch ghép với các câu Hán liên tiếp tương ứng. Mốc khớp là âm Hán-Việt của tên người,
 địa danh, chức quan, can chi, tra trong từ điển `guideline/dict/`. Dòng tiêu đề dính Hán + Việt trong bản dịch
 (`二年Năm Hiếu Kiến thứ 2`) được tách thành một cặp riêng. Mỗi nhóm đoạn là một `doc_id`.
 

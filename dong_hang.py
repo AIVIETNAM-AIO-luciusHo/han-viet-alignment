@@ -21,8 +21,8 @@ Cách dùng:
     # 4. Gộp file đã có (giữ bản sửa tay) từ cặp mệnh đề về cặp câu (dóng theo câu, HD 3.1)
     python dong_hang.py --ma-sach R1001 --gop-theo-cau
 
-Bản nháp mặc định dóng theo câu (. ! ?). --menh-de: tách tiếp thành cặp mệnh đề (tại ;);
---tach-menh-de: làm việc đó trên file đã có.
+Bản nháp dóng theo câu rồi luôn tách tiếp tại ; khi hai vế tương ứng rõ; --tach-menh-de: tách tại ; trên file đã có.
+--theo-cau và --menh-de không còn tác dụng (chỉ giữ để lệnh cũ không lỗi).
 """
 from __future__ import annotations
 

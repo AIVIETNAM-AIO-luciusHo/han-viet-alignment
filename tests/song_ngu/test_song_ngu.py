@@ -16,13 +16,24 @@ READ = Readings({ch: {syl_key(s)} for ch, s in {
 
 class TestSplit(unittest.TestCase):
     def test_han_clauses(self):
-        s = "質曰：「事中宜然。天下危。」時義宣已奉帝，韓、白更生；遂行。"
-        self.assertEqual(split_clauses(s), ["質曰：", "「事中宜然。", "天下危。」", "時義宣已奉帝，韓、白更生；", "遂行。"])
+        s = "質曰：「事中宜然。天下危。」時義宣已奉帝，韓、白更生；遂行。西秦‧河‧沙三州。"
+        self.assertEqual(split_clauses(s), ["質曰：「事中宜然。", "天下危。」", "時義宣已奉帝，韓、白更生；", "遂行。",
+                                            "西秦‧河‧沙三州。"])
 
     def test_viet_number_and_quote(self):
         s = "Có hơn 1.000 chiếc thuyền. Ông nói: “Việc này. Thế này.” Rồi đi; lại về, xong."
-        self.assertEqual(split_viet(s), ["Có hơn 1.000 chiếc thuyền.", "Ông nói:", "“Việc này.", "Thế này.”",
+        self.assertEqual(split_viet(s), ["Có hơn 1.000 chiếc thuyền.", "Ông nói: “Việc này.", "Thế này.”",
                                          "Rồi đi;", "lại về, xong."])
+
+    def test_viet_abbreviation_and_names(self):
+        self.assertEqual(split_viet("Ông Nguyễn H. Hào tâu bày. Đến TP. Huế, xem tr. 12. Hết."),
+                         ["Ông Nguyễn H. Hào tâu bày.", "Đến TP. Huế, xem tr. 12.", "Hết."])
+        # v.v... + chữ thường: cùng câu; + chữ hoa: hết câu
+        self.assertEqual(split_viet("ăn mặc v.v... thế là tâu. Vua nghe v.v... Sau đó đi."),
+                         ["ăn mặc v.v... thế là tâu.", "Vua nghe v.v...", "Sau đó đi."])
+        # số thứ tự mục không đứng riêng: gộp vào câu sau
+        self.assertEqual(split_viet("Ngoài biên thủy. 2. Binh pháp. I. Thời cơ."),
+                         ["Ngoài biên thủy.", "2. Binh pháp.", "I. Thời cơ."])
 
     def test_header(self):
         self.assertEqual(split_header("二年Năm Hiếu Kiến thứ 2"), ("二年", "Năm Hiếu Kiến thứ 2"))

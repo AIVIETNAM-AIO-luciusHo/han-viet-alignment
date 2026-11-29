@@ -1,6 +1,6 @@
 """Tách một cặp câu phiên âm ↔ dịch nghĩa thành các cặp mệnh đề nhỏ hơn (HD 3.1: ưu tiên đơn vị nhỏ nhất).
 
-Sau bước dóng cấp câu (pa_dn.py), mỗi cặp có thể còn nhiều vế ngăn bởi ; : (không cắt ở dấu phẩy; vd 'Tứ kim phi thừa cảnh
+Sau bước dóng cấp câu (pa_dn.py), mỗi cặp có thể còn nhiều vế ngăn bởi ; (không cắt ở dấu hai chấm, dấu phẩy; vd 'Tứ kim phi thừa cảnh
 mệnh, miến niệm thần hưu.' ↔ 'Nay trẫm gánh vâng mệnh lớn, nhớ nghĩ ơn thần.'). Ở đây chia tiếp hai vế tại
 dấu câu rồi quy hoạch động chọn cách ghép mệnh đề (a : b) sao cho được nhiều cặp nhất mà vẫn đúng nghĩa:
 
@@ -18,10 +18,11 @@ import re
 import unicodedata
 from collections import Counter
 
+from ..common.sentence import split_viet_sentences
 from ..common.text import syllables
 
-# Câu/vế chỉ kết thúc ở ; : . ! ? — không cắt ở dấu phẩy.
-_CLAUSE_END = re.compile(r"(?<=[;:.!?])[\"'”’)\]]*\s+")
+# Câu/vế chỉ kết thúc ở ; . ! ? — không cắt ở dấu hai chấm, dấu phẩy.
+_CLAUSE_END = re.compile(r"(?<=[;.!?])[\"'”’)\]]*\s+")
 _STOP = {unicodedata.normalize("NFD", w).encode("ascii", "ignore").decode().replace("đ", "d")
          for w in """và của cho là thì mà đã được các những này kia ấy nay đó rằng vậy cũng như với để ở tại
          trong ngoài trên dưới vì nên khi lại đều có không một hai ba ta người việc ra vào theo từ đến tới
@@ -97,7 +98,7 @@ class _Scorer:
 def refine_pair(pa: str, dn: str) -> list[tuple[str, str]]:
     """Chia cặp (pa, dn) thành các cặp mệnh đề theo thứ tự; trả [(pa, dn)] nếu không tách được an toàn."""
     P = _merge_tiny(split_clauses(pa))
-    D = split_clauses(dn)
+    D = split_viet_sentences(dn, need_upper=False)  # giữ chữ viết tắt, chữ cái đầu tên riêng
     if len(P) < 2 or len(D) < 2 or not syllables(dn):
         return [(pa, dn)]
     m, n = len(P), len(D)

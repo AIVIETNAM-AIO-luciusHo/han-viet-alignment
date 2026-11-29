@@ -59,6 +59,15 @@ class SegmentTests(unittest.TestCase):
     def test_lowercase_continuation(self):
         self.assertEqual(split_dich_nghia("Thần nguyên. được tặng là X; Y."), ["Thần nguyên. được tặng là X;", "Y."])
 
+    def test_no_cut_at_colon_abbreviation_initial(self):
+        self.assertEqual(split_dich_nghia("Vua phán rằng: Thần linh ứng. Ông Nguyễn H. Hào ở TP. Huế; che chở cho dân."),
+                         ["Vua phán rằng: Thần linh ứng.", "Ông Nguyễn H. Hào ở TP. Huế;", "che chở cho dân."])
+
+    def test_refine_pair_no_cut_at_colon(self):
+        from han_viet_alignment.alignment.clause import refine_pair
+        out = refine_pair("Sắc chỉ viết: thần kỳ tướng hựu.", "Sắc chỉ rằng: mong thần hãy phù hộ.")
+        self.assertEqual(len(out), 1)
+
 
 class HanSplitTests(unittest.TestCase):
     def test_missing_chars_become_boxes(self):

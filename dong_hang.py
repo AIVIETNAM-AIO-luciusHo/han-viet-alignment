@@ -21,7 +21,7 @@ Cách dùng:
     # 4. Gộp file đã có (giữ bản sửa tay) từ cặp mệnh đề về cặp câu (dóng theo câu, HD 3.1)
     python dong_hang.py --ma-sach R1001 --gop-theo-cau
 
-Bản nháp mặc định dóng theo câu (. ! ?). --menh-de: tách tiếp thành cặp mệnh đề (tại , ; :) như bản cũ;
+Bản nháp mặc định dóng theo câu (. ! ?). --menh-de: tách tiếp thành cặp mệnh đề (tại ;);
 --tach-menh-de: làm việc đó trên file đã có.
 """
 from __future__ import annotations
@@ -169,8 +169,8 @@ def tach_menh_de(tsv: Path, xlsx: Path, ma: str, readings) -> list[dict]:
 
 
 def gop_theo_cau(tsv: Path, xlsx: Path, ma: str, readings) -> list[dict]:
-    """Gộp các dòng của file đã có (giữ sửa tay) thành cặp câu: câu chỉ kết thúc ở ; : . ! ?, các dòng nối nhau ở
-    dấu phẩy được gộp (refine_rows.sentence_groups). Chỉ gộp, không tách lại, nên ghi_chu không bị chia sai chỗ.
+    """Gộp các dòng của file đã có (giữ sửa tay) thành cặp câu: câu chỉ kết thúc ở ; . ! ?, các dòng nối nhau ở
+    dấu phẩy/dấu hai chấm được gộp (refine_rows.sentence_groups). Chỉ gộp, không tách lại, nên ghi_chu không bị chia sai chỗ.
     Trạng thái duyệt (fix_ui) của dòng gộp chỉ giữ mục mà mọi dòng con đã duyệt; cảnh báo review.tsv lấy hợp.
     Bản cũ lưu ở workspace/<MA_SACH>/truoc_gop_theo_cau/."""
     rows = read_edited(tsv)
@@ -229,7 +229,7 @@ def gop_theo_cau(tsv: Path, xlsx: Path, ma: str, readings) -> list[dict]:
               ["sent_id_cu", "sent_id_moi"])
     write_tsv(tsv, new_rows, COLUMNS)
     write_xlsx(xlsx, new_rows, COLUMNS)
-    print(f"[✓] Gộp theo câu (chỉ cắt ở ; : . ! ?): {len(rows)} -> {len(new_rows)} cặp. Bản cũ: {bak}")
+    print(f"[✓] Gộp theo câu (chỉ cắt ở ; . ! ?): {len(rows)} -> {len(new_rows)} cặp. Bản cũ: {bak}")
     print(f"    Ánh xạ sent_id cũ -> mới: {ws / 'gop_theo_cau_map.tsv'}")
     return new_rows
 
@@ -246,10 +246,10 @@ def main() -> None:
     ap.add_argument("--sync", choices=["xlsx", "tsv"], help="Đọc bản đã sửa tay, chuẩn hóa rồi ghi lại cả TSV và XLSX")
     ap.add_argument("--check-only", action="store_true", help="Chỉ kiểm tra file hiện có")
     ap.add_argument("--tach-menh-de", action="store_true",
-                    help="Tách file đã có (giữ sửa tay) thành cặp nhỏ nhất tại ; : (không cắt ở dấu phẩy) rồi ghi lại TSV + XLSX")
+                    help="Tách file đã có (giữ sửa tay) thành cặp nhỏ nhất tại ; (không cắt ở dấu hai chấm, dấu phẩy) rồi ghi lại TSV + XLSX")
     ap.add_argument("--gop-theo-cau", action="store_true",
-                    help="Gộp file đã có (giữ sửa tay) thành cặp câu: chỉ cắt ở ; : . ! ?, gộp các dòng nối nhau ở dấu phẩy")
-    ap.add_argument("--menh-de", action="store_true", help=argparse.SUPPRESS)  # nay luôn tách tại ; : ; giữ cho lệnh cũ
+                    help="Gộp file đã có (giữ sửa tay) thành cặp câu: chỉ cắt ở ; . ! ?, gộp các dòng nối nhau ở dấu phẩy, dấu hai chấm")
+    ap.add_argument("--menh-de", action="store_true", help=argparse.SUPPRESS)  # nay luôn tách tại ; giữ cho lệnh cũ
     ap.add_argument("--theo-cau", action="store_true", help=argparse.SUPPRESS)  # nay là mặc định; giữ cho lệnh cũ
     ap.add_argument("--no-check", action="store_true", help="Không chạy script kiểm tra của giáo viên")
     ap.add_argument("--no-correct", action="store_true",

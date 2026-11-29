@@ -1,12 +1,13 @@
-"""Tách câu (Bước 6): phiên âm tại . ! ?, dịch nghĩa tại . ! ? ; — rồi gộp các mảnh không đứng riêng được."""
+"""Tách câu (Bước 6): phiên âm tại . ! ?, dịch nghĩa tại . ! ? ; (giữ chữ viết tắt, chữ cái đầu tên riêng; không cắt
+ở dấu hai chấm/dấu phẩy — common/sentence.py) — rồi gộp các mảnh không đứng riêng được."""
 from __future__ import annotations
 
 import re
 
+from ..common.sentence import split_viet_sentences
 from ..common.text import syllables
 
 _PA_END = re.compile(r"(?<=[.!?])[\"'”’)\]]*\s+")
-_DN_END = re.compile(r"(?<=[.!?;])[\"'”’)\]]*\s+")
 _CLOSING = re.compile(r"^(kh[âa]m\s+tai|kính\s+(cẩn\s+)?thay)\b", re.I)
 # Công thức luôn mở đầu câu trong sắc phong: tách tại đó khi OCR làm mất dấu câu trước nó
 # (vd 'chi thần Hướng lai...', 'tự điền Khâm tai!', 'Kính cẩn thay Ngày 9 tháng...'). Chỉ tách khi
@@ -66,4 +67,6 @@ def split_phien_am(text: str) -> list[str]:
 
 
 def split_dich_nghia(text: str) -> list[str]:
-    return _merge_fragments(_split(text, _DN_END, _DN_START), merge_short_header=False)
+    # OCR hay mất chữ hoa đầu câu: cắt cả khi câu sau viết thường, _merge_fragments gộp lại khi cần.
+    parts = [q for p in split_viet_sentences(text, need_upper=False) for q in _DN_START.split(p)]
+    return _merge_fragments([p.strip() for p in parts if p.strip()], merge_short_header=False)

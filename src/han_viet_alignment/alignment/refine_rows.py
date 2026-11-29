@@ -188,8 +188,8 @@ def renumber(rows: list[dict]) -> tuple[list[dict], dict[str, list[str]]]:
 
 # ---------- gộp ngược: cặp mệnh đề -> cặp câu (dóng theo câu, HD 3.1) ----------
 
-# Câu (vế) chỉ kết thúc ở ; : . ! ? … — không cắt ở dấu phẩy.
-_END = re.compile(r"[;:.!?…][\"'”’)\]]*\s*$")
+# Câu (vế) chỉ kết thúc ở ; . ! ? … — không cắt ở dấu hai chấm, dấu phẩy.
+_END = re.compile(r"[;.!?…][\"'”’)\]]*\s*$")
 # Công thức luôn mở đầu câu sắc phong (như segment._PA_START/_DN_START, thêm 'Sắc/Chiếu/Chế' đầu văn bản):
 # OCR hay mất dấu chấm trước các công thức này.
 _PA_HEAD = re.compile(r"^(?:(?i:hướng\s+lai|tứ\s+kim|khâm\s+tai)|Hộ\s+quốc|HỘ\s+QUỐC|Nhưng\s+chuẩn|Sắc|Chiếu|Chế)\b")
@@ -200,7 +200,7 @@ _LIST = re.compile(r"^(Sửa [^:]*): (.*?)(; [^:]*)?\.$")
 
 
 def _ends(r: dict) -> bool:
-    """Ranh giới sau dòng r là cuối câu khi CẢ phiên âm và dịch nghĩa tận cùng bằng ; : . ! ? (dịch nghĩa
+    """Ranh giới sau dòng r là cuối câu khi CẢ phiên âm và dịch nghĩa tận cùng bằng ; . ! ? (dịch nghĩa
     khuyết '[...]' thì chỉ xét phiên âm)."""
     dn = r["dich_nghia"].strip()
     return bool(_END.search(r["phien_am"])) and (not dn or dn.endswith(DN_MISSING) or bool(_END.search(dn)))

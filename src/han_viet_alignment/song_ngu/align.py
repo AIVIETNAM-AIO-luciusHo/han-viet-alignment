@@ -3,7 +3,8 @@
 Hai tầng quy hoạch động (Gale–Church + mốc từ vựng):
   1. Đoạn ↔ đoạn (1:1, 1:2, 2:1, 1:3, 3:1, 2:2).
   2. Dóng câu (sentence alignment) trong mỗi nhóm đoạn: đơn vị là CÂU bản dịch (cắt cả trong lời dẫn “…”);
-     câu chỉ kết thúc ở . ? ! ; : (Hán 。？！；：), không cắt ở dấu phẩy. Gom câu Hán liên tiếp cho khớp
+     câu chỉ kết thúc ở . ? ! ; (Hán 。？！；), không cắt ở dấu hai chấm và dấu phẩy; giữ chữ viết tắt và chữ cái
+     đầu tên riêng (common/sentence.py). Gom câu Hán liên tiếp cho khớp
      từng câu dịch (và ngược lại khi bản dịch gộp câu).
 Chi phí một bead = w_len·|log(âm tiết Việt / (tỷ lệ·chữ Hán))| + phạt gộp − w_lex·log(1 + số mốc),
 trong đó mốc là bigram âm Hán-Việt của chữ Hán trùng bigram âm tiết bản dịch (tên người, địa danh,
@@ -16,6 +17,7 @@ import re
 from dataclasses import dataclass
 
 from ..common.dictionary import Readings
+from ..common.sentence import split_viet_sentences
 from ..common.text import syl_key, syllables
 
 HAN_CH = re.compile(r"[㐀-鿿豈-﫿\U00020000-\U0002ffff]")
@@ -25,8 +27,8 @@ _HEADER = re.compile(r"^([㐀-鿿豈-﫿]+)\s*([^㐀-鿿豈-﫿].*)$")
 PARA_BEADS = [(1, 1), (1, 2), (2, 1), (1, 3), (3, 1), (2, 2)]
 # a vế Hán : b câu dịch. b > 1 chỉ khi không tách được (phạt nặng).
 SENT_BEADS = [(a, b) for b in (1, 2, 3) for a in range(1, 17)]
-# Câu chỉ kết thúc ở . ? ! ; : — không cắt ở dấu phẩy.
-HAN_END = "。！？；："
+# Câu chỉ kết thúc ở . ? ! ; — không cắt ở dấu hai chấm và dấu phẩy.
+HAN_END = "。！？；"
 _CLOSE = "」』”’）)"
 
 
@@ -59,7 +61,7 @@ def split_header(line: str) -> tuple[str, str] | None:
 
 
 def split_clauses(p: str) -> list[str]:
-    """Cắt đoạn Hán thành câu sau 。！？；： (kèm 」』” đứng sau). Không cắt ở ，、."""
+    """Cắt đoạn Hán thành câu sau 。！？； (kèm 」』” đứng sau). Không cắt ở ：，、‧."""
     out, buf, i = [], "", 0
     while i < len(p):
         buf += p[i]
@@ -105,18 +107,10 @@ def split_han(p: str) -> list[str]:
     return out
 
 
-# Cuối câu: . ! ? … rồi khoảng trắng + chữ hoa/số/ngoặc mở ('1.000' không bị cắt); hoặc ; : rồi khoảng trắng.
-_VI_CUT = re.compile(r"(?:(?<=[.!?…])[”\"’)]*\s+(?=[“\"(‘A-ZÀ-Ỹ0-9])|(?<=[;:])[”\"’)]*\s+)")
-
-
 def split_viet(p: str) -> list[str]:
-    """Cắt câu Việt sau . ! ? ; : (kèm ” đứng sau), không cắt ở dấu phẩy. Cắt cả bên trong lời dẫn “…”."""
-    out, k = [], 0
-    for m in _VI_CUT.finditer(p):
-        out.append(p[k:m.end()].strip())
-        k = m.end()
-    out.append(p[k:].strip())
-    return [s for s in out if s]
+    """Cắt câu Việt sau . ! ? ; (kèm ” đứng sau); sau . ! ? chỉ cắt khi câu kế mở đầu bằng chữ hoa/số/ngoặc mở.
+    Không cắt ở dấu hai chấm, dấu phẩy, chữ viết tắt, chữ cái đầu tên riêng. Cắt cả bên trong lời dẫn “…”."""
+    return split_viet_sentences(p, need_upper=True)
 
 
 # ---------- đặc trưng ----------
@@ -198,7 +192,7 @@ def _sent_prior(a: int, b: int) -> float:
 
 
 def align_sentences(hs_clauses: list[str], vs: list[str], readings: Readings, ratio: float) -> list[Bead]:
-    """Dóng câu: gom câu Hán liên tiếp cho khớp từng câu dịch (câu kết thúc ở 。！？；：)."""
+    """Dóng câu: gom câu Hán liên tiếp cho khớp từng câu dịch (câu kết thúc ở 。！？；)."""
     return align(hs_clauses, vs, readings, ratio, SENT_BEADS, w_len=3.0, w_lex=1.2, prior=_sent_prior)
 
 

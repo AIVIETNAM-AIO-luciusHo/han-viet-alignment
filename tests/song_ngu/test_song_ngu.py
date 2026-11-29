@@ -8,20 +8,32 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from han_viet_alignment.common.dictionary import Readings  # noqa: E402
 from han_viet_alignment.common.text import syl_key  # noqa: E402
-from han_viet_alignment.song_ngu.align import align_text, split_han, split_header, split_viet  # noqa: E402
+from han_viet_alignment.song_ngu.align import align_text, split_clauses, split_header, split_viet  # noqa: E402
 
 READ = Readings({ch: {syl_key(s)} for ch, s in {
     "臧": "tang", "質": "chất", "義": "nghĩa", "宣": "tuyên", "己": "kỷ", "亥": "hợi", "魏": "ngụy"}.items()})
 
 
 class TestSplit(unittest.TestCase):
-    def test_han_quote_not_cut(self):
-        s = "質曰：「事中宜然。天下危。」時義宣已奉帝。"
-        self.assertEqual(split_han(s), ["質曰：「事中宜然。天下危。」", "時義宣已奉帝。"])
+    def test_han_clauses(self):
+        s = "質曰：「事中宜然。天下危。」時義宣已奉帝，韓、白更生；遂行。西秦‧河‧沙三州。"
+        self.assertEqual(split_clauses(s), ["質曰：「事中宜然。", "天下危。」", "時義宣已奉帝，韓、白更生；", "遂行。",
+                                            "西秦‧河‧沙三州。"])
 
     def test_viet_number_and_quote(self):
-        s = "Có hơn 1.000 chiếc thuyền. Ông nói: “Việc này. Thế này.” Rồi đi."
-        self.assertEqual(split_viet(s), ["Có hơn 1.000 chiếc thuyền.", "Ông nói: “Việc này. Thế này.”", "Rồi đi."])
+        s = "Có hơn 1.000 chiếc thuyền. Ông nói: “Việc này. Thế này.” Rồi đi; lại về, xong."
+        self.assertEqual(split_viet(s), ["Có hơn 1.000 chiếc thuyền.", "Ông nói: “Việc này.", "Thế này.”",
+                                         "Rồi đi;", "lại về, xong."])
+
+    def test_viet_abbreviation_and_names(self):
+        self.assertEqual(split_viet("Ông Nguyễn H. Hào tâu bày. Đến TP. Huế, xem tr. 12. Hết."),
+                         ["Ông Nguyễn H. Hào tâu bày.", "Đến TP. Huế, xem tr. 12.", "Hết."])
+        # v.v... + chữ thường: cùng câu; + chữ hoa: hết câu
+        self.assertEqual(split_viet("ăn mặc v.v... thế là tâu. Vua nghe v.v... Sau đó đi."),
+                         ["ăn mặc v.v... thế là tâu.", "Vua nghe v.v...", "Sau đó đi."])
+        # số thứ tự mục không đứng riêng: gộp vào câu sau
+        self.assertEqual(split_viet("Ngoài biên thủy. 2. Binh pháp. I. Thời cơ."),
+                         ["Ngoài biên thủy.", "2. Binh pháp.", "I. Thời cơ."])
 
     def test_header(self):
         self.assertEqual(split_header("二年Năm Hiếu Kiến thứ 2"), ("二年", "Năm Hiếu Kiến thứ 2"))
@@ -44,6 +56,13 @@ class TestAlign(unittest.TestCase):
             ("魏主還。", "Vua Ngụy trở về.", "1:1"),
         ])
         self.assertEqual([p.group for p in pairs], [1, 2, 3, 3, 4])
+
+    def test_never_cut_at_comma(self):
+        """Một câu Hán ↔ hai câu dịch: không cắt Hán ở dấu phẩy, giữ nguyên câu Hán ghép với cả hai câu dịch."""
+        han = "臧質謀反於魏國之南，義宣從之而歸宣城。"
+        viet = "Tang Chất mưu phản ở phía nam nước Ngụy. Nghĩa Tuyên theo ông ta rồi về Tuyên Thành."
+        pairs, _ = align_text(han, viet, READ)
+        self.assertEqual([(p.han, p.kind) for p in pairs], [(han, "1:2")])
 
 
 if __name__ == "__main__":

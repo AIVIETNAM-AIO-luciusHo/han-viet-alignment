@@ -62,8 +62,9 @@ Chạy thử vài trang, xem ảnh trong `R1001/02_ocr_tho/`, ổn rồi mới c
 ```powershell
 .\venv\Scripts\python.exe dong_hang.py --ma-sach R1001
 ```
-Script tự làm sạch, tách câu, dóng Hán – phiên âm – dịch nghĩa, rồi **tách nhỏ đến mệnh đề** (tại `, ; :`)
-khi hai vế tương ứng rõ ràng (HD 3.1: ưu tiên đơn vị nhỏ nhất). Chữ OCR sai mà không có bằng chứng để sửa thì ghi □.
+Script tự làm sạch, tách câu, dóng Hán – phiên âm – dịch nghĩa. **Câu chỉ kết thúc ở `; . ! ?`, không cắt ở dấu
+phẩy**: cặp câu dài được tách tiếp tại `;` khi hai vế tương ứng rõ ràng. Chữ OCR sai mà không có bằng chứng để sửa
+thì ghi □.
 
 Kết quả:
 - `R1001/04_dong_hang/R1001_parallel.tsv` + `.xlsx` — file nộp
@@ -71,7 +72,12 @@ Kết quả:
 
 Script **không ghi đè** file đã có để khỏi mất bản sửa tay. Muốn tạo lại bản nháp từ đầu: thêm `--force`.
 
-**File đã sửa tay nhưng còn dóng theo câu dài?** Tách nhỏ tại chỗ, giữ nguyên phần đã sửa:
+**File đã sửa tay nhưng còn cắt ở dấu phẩy (bản mệnh đề cũ)?** Gộp tại chỗ các dòng nối nhau ở dấu phẩy, giữ
+nguyên phần đã sửa và ghi chú:
+```powershell
+.\venv\Scripts\python.exe dong_hang.py --ma-sach R1001 --gop-theo-cau
+```
+**File đã sửa tay nhưng còn câu dài chưa tách ở `;`?** Tách tại chỗ, giữ nguyên phần đã sửa:
 ```powershell
 .\venv\Scripts\python.exe dong_hang.py --ma-sach R1001 --tach-menh-de
 ```
@@ -114,12 +120,12 @@ Muốn chỉ rõ file thì dùng `--han` / `--viet`.
 .\venv\Scripts\python.exe dong_hang_song_ngu.py --ma-sach R13128 --force      # chạy lại (mất bản sửa tay)
 .\venv\Scripts\python.exe dong_hang_song_ngu.py --ma-sach R13128 --sync xlsx  # sau khi sửa tay file Excel
 ```
-Script dóng đoạn ↔ đoạn rồi câu ↔ câu (cắt câu tại `。！？` / `. ! ?`). Mốc khớp là âm Hán-Việt của tên người,
+Script dóng đoạn ↔ đoạn rồi dóng theo câu: câu chỉ kết thúc ở `. ? ! ;` (Hán `。？！；`, cả trong lời dẫn), không cắt ở dấu phẩy, dấu hai chấm; mỗi câu dịch ghép với các câu Hán liên tiếp tương ứng. Mốc khớp là âm Hán-Việt của tên người,
 địa danh, chức quan, can chi, tra trong từ điển `guideline/dict/`. Dòng tiêu đề dính Hán + Việt trong bản dịch
 (`二年Năm Hiếu Kiến thứ 2`) được tách thành một cặp riêng. Mỗi nhóm đoạn là một `doc_id`.
 
 Kết quả: `R13128/04_dong_hang/R13128_parallel.tsv` + `.xlsx` và `workspace/R13128/review_song_ngu.tsv`
-(cột `kieu` = số câu Hán : số câu Việt; cờ `KHONG_MOC`, `LECH_DO_DAI`, `GOP_a:b` để xem trước).
+(cột `kieu` = số câu Hán : số câu Việt; cờ `KHONG_MOC`, `LECH_DO_DAI`, `GOP_n_CAU_DICH` để xem trước).
 
 ---
 

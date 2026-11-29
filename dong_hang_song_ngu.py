@@ -53,8 +53,8 @@ CHECKER = ROOT / "guideline" / "mau_du_lieu" / "kiem_tra_du_lieu.py"
 REVIEW_COLUMNS = ["sent_id", "co", "kieu", "so_chu_han", "so_am_tiet", "moc", "canh_bao"]
 
 
-_HAN_NAME = re.compile(r"(^|[._\- ])(han|hán)($|[._\- ])", re.I)
-_VIET_NAME = re.compile(r"(^|[._\- ])(viet|việt|vi|dich|dịch|dich_nghia|dịch_nghĩa)($|[._\- ])", re.I)
+_HAN_NAME = re.compile(r"(^|[._\- ])(han|hán)($|[._\- ])", re.IGNORECASE)
+_VIET_NAME = re.compile(r"(^|[._\- ])(viet|việt|vi|dich|dịch|dich_nghia|dịch_nghĩa)($|[._\- ])", re.IGNORECASE)
 _SKIP_DIRS = {"04_dong_hang", "03_text_sach"}
 
 

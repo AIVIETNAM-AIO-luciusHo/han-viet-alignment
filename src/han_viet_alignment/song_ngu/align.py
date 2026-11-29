@@ -2,7 +2,10 @@
 
 Hai tầng quy hoạch động (Gale–Church + mốc từ vựng):
   1. Đoạn ↔ đoạn (1:1, 1:2, 2:1, 1:3, 3:1, 2:2).
-  2. Trong mỗi nhóm đoạn: câu ↔ câu (a:b, a·b ≤ 6).
+  2. Dóng câu (sentence alignment) trong mỗi nhóm đoạn: đơn vị là CÂU bản dịch (cắt cả trong lời dẫn “…”);
+     câu chỉ kết thúc ở . ? ! ; (Hán 。？！；), không cắt ở dấu hai chấm và dấu phẩy; giữ chữ viết tắt và chữ cái
+     đầu tên riêng (common/sentence.py). Gom câu Hán liên tiếp cho khớp
+     từng câu dịch (và ngược lại khi bản dịch gộp câu).
 Chi phí một bead = w_len·|log(âm tiết Việt / (tỷ lệ·chữ Hán))| + phạt gộp − w_lex·log(1 + số mốc),
 trong đó mốc là bigram âm Hán-Việt của chữ Hán trùng bigram âm tiết bản dịch (tên người, địa danh,
 chức quan, can chi: 臧質 ↔ Tang Chất, 己亥 ↔ Kỷ Hợi).
@@ -14,6 +17,7 @@ import re
 from dataclasses import dataclass
 
 from ..common.dictionary import Readings
+from ..common.sentence import split_viet_sentences
 from ..common.text import syl_key, syllables
 
 HAN_CH = re.compile(r"[㐀-鿿豈-﫿\U00020000-\U0002ffff]")
@@ -21,7 +25,11 @@ HAN_CH = re.compile(r"[㐀-鿿豈-﫿\U00020000-\U0002ffff]")
 _HEADER = re.compile(r"^([㐀-鿿豈-﫿]+)\s*([^㐀-鿿豈-﫿].*)$")
 
 PARA_BEADS = [(1, 1), (1, 2), (2, 1), (1, 3), (3, 1), (2, 2)]
-SENT_BEADS = [(a, b) for a in range(1, 5) for b in range(1, 5) if a * b <= 6]
+# a vế Hán : b câu dịch. b > 1 chỉ khi không tách được (phạt nặng).
+SENT_BEADS = [(a, b) for b in (1, 2, 3) for a in range(1, 17)]
+# Câu chỉ kết thúc ở . ? ! ; — không cắt ở dấu hai chấm và dấu phẩy.
+HAN_END = "。！？；"
+_CLOSE = "」』”’）)"
 
 
 @dataclass
@@ -52,6 +60,28 @@ def split_header(line: str) -> tuple[str, str] | None:
     return None
 
 
+def split_clauses(p: str) -> list[str]:
+    """Cắt đoạn Hán thành câu sau 。！？； (kèm 」』” đứng sau). Không cắt ở ：，、‧."""
+    out, buf, i = [], "", 0
+    while i < len(p):
+        buf += p[i]
+        if p[i] in HAN_END:
+            while i + 1 < len(p) and p[i + 1] in _CLOSE:
+                i += 1
+                buf += p[i]
+            out.append(buf)
+            buf = ""
+        i += 1
+    if buf.strip():
+        out.append(buf)
+    return out
+
+
+def _end_mark(clause: str) -> str:
+    t = clause.rstrip(_CLOSE + " ")
+    return t[-1] if t else ""
+
+
 def split_han(p: str) -> list[str]:
     """Cắt câu Hán sau 。！？ (kèm 」』” đứng sau); không cắt bên trong lời dẫn 「…」 chưa đóng."""
     out, buf, depth, i = [], "", 0, 0
@@ -77,22 +107,10 @@ def split_han(p: str) -> list[str]:
     return out
 
 
-_VI_CUT = re.compile(r"(?<=[.!?…])([”\"’)]*)\s+(?=[“\"(‘A-ZÀ-Ỹ0-9])")
-
-
 def split_viet(p: str) -> list[str]:
-    """Cắt câu Việt sau . ! ? khi theo sau là khoảng trắng + chữ hoa/số/ngoặc mở ('1.000' không bị cắt);
-    ghép lại phần lời dẫn “…” bị cắt giữa chừng."""
-    parts = _VI_CUT.split(p)
-    raw = [(parts[i] + ((parts[i + 1] or "") if i + 1 < len(parts) else "")).strip()
-           for i in range(0, len(parts), 2)]
-    out: list[str] = []
-    for s in raw:
-        if out and out[-1].count("“") > out[-1].count("”"):
-            out[-1] += " " + s
-        elif s:
-            out.append(s)
-    return out
+    """Cắt câu Việt sau . ! ? ; (kèm ” đứng sau); sau . ! ? chỉ cắt khi câu kế mở đầu bằng chữ hoa/số/ngoặc mở.
+    Không cắt ở dấu hai chấm, dấu phẩy, chữ viết tắt, chữ cái đầu tên riêng. Cắt cả bên trong lời dẫn “…”."""
+    return split_viet_sentences(p, need_upper=True)
 
 
 # ---------- đặc trưng ----------
@@ -128,8 +146,10 @@ def _prior(a: int, b: int) -> float:
 # ---------- quy hoạch động ----------
 
 def align(H: list[str], V: list[str], readings: Readings, ratio: float, beads=PARA_BEADS,
-          w_len: float = 4.0, w_lex: float = 1.0) -> list[Bead]:
-    """Chia H (Hán) và V (Việt) thành các cặp liên tiếp. Không có lời giải -> một bead gộp tất cả."""
+          w_len: float = 4.0, w_lex: float = 1.0, prior=None, cut=None) -> list[Bead]:
+    """Chia H (Hán) và V (Việt) thành các cặp liên tiếp. Không có lời giải -> một bead gộp tất cả.
+    prior(a, b): phạt kiểu ghép; cut(k): phạt khi bead Hán kết thúc sau đơn vị H[k-1] (k < len(H))."""
+    prior = prior or _prior
     n, m = len(H), len(V)
     if n == 0 or m == 0:
         return [Bead(0, n, 0, m, 0)] if n or m else []
@@ -151,7 +171,9 @@ def align(H: list[str], V: list[str], readings: Readings, ratio: float, beads=PA
                 lh, lv = sum(hl[i:i + a]), sum(vl[j:j + b])
                 lex = len(set().union(*hb[i:i + a]) & set().union(*vb[j:j + b]))
                 c = (D[i][j] + w_len * abs(math.log((lv + 2) / (ratio * lh + 2)))
-                     + _prior(a, b) - w_lex * math.log1p(lex))
+                     + prior(a, b) - w_lex * math.log1p(lex))
+                if cut and i + a < n:
+                    c += cut(i + a)
                 if c < D[i + a][j + b]:
                     D[i + a][j + b] = c
                     back[i + a][j + b] = (a, b, lex)
@@ -163,6 +185,15 @@ def align(H: list[str], V: list[str], readings: Readings, ratio: float, beads=PA
         out.append(Bead(i - a, i, j - b, j, lex))
         i, j = i - a, j - b
     return out[::-1]
+
+
+def _sent_prior(a: int, b: int) -> float:
+    return 2.0 * (b - 1) + 0.05 * (a - 1)
+
+
+def align_sentences(hs_clauses: list[str], vs: list[str], readings: Readings, ratio: float) -> list[Bead]:
+    """Dóng câu: gom câu Hán liên tiếp cho khớp từng câu dịch (câu kết thúc ở 。！？；)."""
+    return align(hs_clauses, vs, readings, ratio, SENT_BEADS, w_len=3.0, w_lex=1.2, prior=_sent_prior)
 
 
 @dataclass
@@ -198,10 +229,13 @@ def align_text(han_text: str, viet_text: str, readings: Readings) -> tuple[list[
             pairs.append(Pair(g, hh, vv, "tieu_de", 0,
                               "Tiêu đề: chữ Hán lấy từ dòng bản dịch, văn bản Hán không có dòng này."))
         g += 1
-        hs = [s for p in Hp[bd.h0:bd.h1] for s in split_han(p)]
+        hs = [c for p in Hp[bd.h0:bd.h1] for c in split_clauses(p)]
         vs = [s for p in Vp[bd.v0:bd.v1] for s in split_viet(p)]
-        for sb in align(hs, vs, readings, ratio, SENT_BEADS, w_len=3.0, w_lex=1.2):
-            pairs.append(Pair(g, "".join(hs[sb.h0:sb.h1]), " ".join(vs[sb.v0:sb.v1]), sb.kind, sb.lex))
+        for sb in align_sentences(hs, vs, readings, ratio):
+            han = "".join(hs[sb.h0:sb.h1])
+            n_sent = max(1, sum(1 for c in hs[sb.h0:sb.h1] if _end_mark(c) in HAN_END))
+            kind = f"{n_sent}:{sb.v1 - sb.v0}"
+            pairs.append(Pair(g, han, " ".join(vs[sb.v0:sb.v1]), kind, sb.lex))
     stats = {"han_paras": len(Hp), "viet_paras": len(Vp), "headers": len(Vraw) - len(Vp), "ratio": ratio,
              "para_not_1_1": [(b.h0 + 1, b.h1, b.v0 + 1, b.v1) for b in groups if b.kind != "1:1"]}
     return pairs, stats
@@ -219,6 +253,6 @@ def warnings(p: Pair, ratio: float) -> list[str]:
     if p.lex == 0 and nh > 15:
         out.append("KHONG_MOC")
     a, b = map(int, p.kind.split(":"))
-    if a > 1 and b > 1:
-        out.append(f"GOP_{p.kind}")
+    if b > 1:
+        out.append(f"GOP_{b}_CAU_DICH")
     return out

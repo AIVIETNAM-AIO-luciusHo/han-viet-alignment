@@ -51,6 +51,23 @@ class CleaningTests(unittest.TestCase):
         self.assertEqual(clean_dich_nghia(""), "[...]")
 
 
+    def test_dich_nghia_drops_modern_place_note(self):
+        s = clean_dich_nghia("che chở cho dân. Kính cân thay] %Nay là thôn Xích Đằng, phường Lam Sơn, thành phố Hưng Yên")
+        self.assertEqual(s, "che chở cho dân. Kính cẩn thay!")
+        s = clean_dich_nghia("Ngày mùng 9 tháng 10 niên hiệu Thiệu Trị thứ 6 (1846) May là thân Thiết Tru. xã Bình Minh")
+        self.assertEqual(s, "Ngày mùng 9 tháng 10 niên hiệu Thiệu Trị thứ 6 (1846)")
+        self.assertEqual(clean_dich_nghia("Nay thân hãy phù hộ cho xã."), "Nay thân hãy phù hộ cho xã.")
+
+    def test_place_note_mid_text_keeps_following_sentence(self):
+        s = clean_dich_nghia("Sắc phong cho thần. Nay là thôn Xích Đằng, phường Lam Sơn, thành phố Hưng Yên. "
+                             + "Ngày mùng 9 tháng 10 niên hiệu Thiệu Trị thứ 6 (1846). " + "Kính cẩn thay! " * 12)
+        self.assertNotIn("thôn Xích Đằng", s)
+        self.assertIn("Ngày mùng 9 tháng 10 niên hiệu Thiệu Trị thứ 6 (1846)", s)
+
+    def test_dich_nghia_keeps_age(self):
+        self.assertEqual(clean_dich_nghia("mừng trẫm sinh nhật tròn 40 tuổi, ban chiếu báu"),
+                         "mừng trẫm sinh nhật tròn 40 tuổi, ban chiếu báu")
+
 class SegmentTests(unittest.TestCase):
     def test_short_header_merges_forward(self):
         self.assertEqual(split_phien_am("Sắc. Thần kỳ tướng hựu. Khâm tai! Tự Đức"),
@@ -58,6 +75,15 @@ class SegmentTests(unittest.TestCase):
 
     def test_lowercase_continuation(self):
         self.assertEqual(split_dich_nghia("Thần nguyên. được tặng là X; Y."), ["Thần nguyên. được tặng là X;", "Y."])
+
+    def test_no_cut_at_colon_abbreviation_initial(self):
+        self.assertEqual(split_dich_nghia("Vua phán rằng: Thần linh ứng. Ông Nguyễn H. Hào ở TP. Huế; che chở cho dân."),
+                         ["Vua phán rằng: Thần linh ứng.", "Ông Nguyễn H. Hào ở TP. Huế;", "che chở cho dân."])
+
+    def test_refine_pair_no_cut_at_colon(self):
+        from han_viet_alignment.alignment.clause import refine_pair
+        out = refine_pair("Sắc chỉ viết: thần kỳ tướng hựu.", "Sắc chỉ rằng: mong thần hãy phù hộ.")
+        self.assertEqual(len(out), 1)
 
 
 class HanSplitTests(unittest.TestCase):
@@ -218,10 +244,13 @@ class PipelineTests(unittest.TestCase):
         self.assertIn("□", rows[1]["ghi_chu"])
 
     def test_refine_splits_clauses(self):
-        # HD 3.1: đơn vị nhỏ nhất — mệnh đề ngăn bởi dấu phẩy được tách khi hai vế tương ứng rõ ràng
+        # Câu chỉ kết thúc ở ; : . ! ? — không tách ở dấu phẩy
         rows, _ = align_document(DOC, READ)
-        self.assertEqual([r["han"] for r in rows], ["敕神其相佑", "保我黎民", "欽哉", "嗣德柒年拾月拾壹日"])
-        self.assertEqual([r["sent_id"] for r in rows], [f"R9999.001.{k}" for k in range(1, 5)])
+        self.assertEqual([r["han"] for r in rows], ["敕神其相佑保我黎民", "欽哉", "嗣德柒年拾月拾壹日"])
+        self.assertEqual([r["sent_id"] for r in rows], [f"R9999.001.{k}" for k in range(1, 4)])
+        from han_viet_alignment.alignment.clause import refine_pair
+        out = refine_pair("Thần kỳ tướng hựu; bảo ngã lê dân.", "Mong thần hãy phù hộ; che chở dân ta.")
+        self.assertEqual(out, [("Thần kỳ tướng hựu;", "Mong thần hãy phù hộ;"), ("bảo ngã lê dân.", "che chở dân ta.")])
 
     def test_refine_merges_reordered_lists(self):
         from han_viet_alignment.alignment.clause import refine_pair
@@ -233,13 +262,17 @@ class PipelineTests(unittest.TestCase):
     def test_split_existing_row_keeps_content_and_notes(self):
         from han_viet_alignment.alignment.refine_rows import split_row
         row = {"sent_id": "R9999.001.1", "doc_id": "R9999.001", "doc_type": "sac_phong",
-               "han": "敕神其□佑保我黎民", "phien_am": "Sắc. Thần kỳ tướng hựu, bảo ngã lê dân.",
-               "dich_nghia": "Sắc. Mong thần hãy phù hộ, che chở dân ta.",
+               "han": "敕神其□佑保我黎民", "phien_am": "Sắc. Thần kỳ tướng hựu; bảo ngã lê dân.",
+               "dich_nghia": "Sắc. Mong thần hãy phù hộ; che chở dân ta.",
                "ghi_chu": "1 chữ Hán OCR sai (không khớp âm: 相≠tướng), ghi □; cần đối chiếu ảnh gốc."}
         subs = split_row(row, READ)
         self.assertEqual([s["han"] for s in subs], ["敕神其□佑", "保我黎民"])
         self.assertIn("相≠tướng", subs[0]["ghi_chu"])
         self.assertEqual(subs[1]["ghi_chu"], "")
+        # chưa ai đối chiếu ảnh thì dòng con vẫn phải mang dấu này, kể cả khi ghi chú đầu vào thiếu đuôi
+        row["ghi_chu"] = "1 chữ Hán OCR sai (không khớp âm: 相≠tướng), ghi □."
+        for r in (row, {**row, "ghi_chu": subs[0]["ghi_chu"]}):
+            self.assertIn("cần đối chiếu ảnh gốc", split_row(r, READ)[0]["ghi_chu"])
 
     def test_missing_translation_marked(self):
         rows, _ = align_document(DocInput("R9999.003", DOC.han, DOC.phien_am, ""), READ)
@@ -304,7 +337,7 @@ class TeacherSampleTests(unittest.TestCase):
                     k += 1
                 self.assertEqual(" ".join(pa), gr["phien_am"], gr["sent_id"])
                 self.assertEqual(" ".join(dn), gr["dich_nghia"], gr["sent_id"])
-        self.assertGreater(total, 1.5 * len(gold))
+        self.assertGreaterEqual(total, len(gold))
 
 
 if __name__ == "__main__":

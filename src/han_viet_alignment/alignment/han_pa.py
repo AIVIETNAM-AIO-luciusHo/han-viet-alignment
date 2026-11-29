@@ -229,18 +229,18 @@ def split_han(han_text: str, pa_sentences: list[str], readings: Readings,
             fl.append(f"SUA_PA({len(fixed_pa[r])})")
         if fixed_han[r]:
             nt.append("Sửa chữ Hán OCR theo phiên âm (chữ gần giống/cụm từ lặp): "
-                      + ", ".join(fixed_han[r]) + ".")
+                      + ", ".join(fixed_han[r]) + "; cần đối chiếu ảnh.")
             fl.append(f"SUA_HAN({len(fixed_han[r])})")
         if masked_ch[r]:
             nt.append(f"{len(masked_ch[r])} chữ Hán OCR sai (không khớp âm: " + ", ".join(masked_ch[r])
-                      + "), ghi □.")
+                      + "), ghi □; cần đối chiếu ảnh gốc.")
             fl.append(f"CHE_CHU_SAI({len(masked_ch[r])})")
         if boxed[r]:
             nt.append(f"Phiên âm thiếu {len(boxed[r])} âm tiết so với bản Hán (OCR đọc: {''.join(boxed[r])}), "
-                      "ghi □ ở cả chữ Hán và phiên âm.")
+                      "ghi □ ở cả chữ Hán và phiên âm; cần đối chiếu ảnh.")
             fl.append(f"PA_THIEU_AM({len(boxed[r])})")
         if dropped[r]:
-            nt.append(f"Bỏ chữ Hán OCR thừa không có âm tiết tương ứng: {''.join(dropped[r])}.")
+            nt.append(f"Bỏ chữ Hán OCR thừa không có âm tiết tương ứng: {''.join(dropped[r])}; cần đối chiếu ảnh.")
             fl.append(f"BO_CHU_THUA({''.join(dropped[r])})")
         if variants[r]:
             fl.append("KHAC_DAU(" + ",".join(variants[r]) + ")")

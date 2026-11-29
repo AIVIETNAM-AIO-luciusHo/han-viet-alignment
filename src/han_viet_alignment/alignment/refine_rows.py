@@ -14,7 +14,7 @@ from .clause import refine_pair
 from .han_pa import _align
 
 _SENT = re.compile(r"(?<=\.)\s+(?=[A-ZÀ-ỸĐ0-9])")
-# ghi_chu chỉ ghi sự việc; các mẫu chấp nhận cả dạng cũ có đuôi '; cần đối chiếu ảnh…'.
+# Giữ '; cần đối chiếu ảnh…' tới khi có người đối chiếu; mẫu nhận cả dòng thiếu đuôi này.
 _ANH = r"(?:; cần đối chiếu ảnh(?: gốc)?(?: để nhập lại)?)?"
 _N_INS = re.compile(r"^(\d+) chữ Hán OCR chưa nhận được, ghi □" + _ANH + r"\.$")
 _N_PRE = re.compile(r"^(\d+) chữ Hán không đọc được \(OCR hoặc nguồn khuyết\), ghi □" + _ANH + r"\.$")
@@ -140,16 +140,17 @@ def distribute_notes(note: str, subs: list[dict]) -> list[list[str]]:
         if boxes - k_ins - k_pre > 0:  # phòng hờ: số đếm cũ không đủ
             k_pre += boxes - k_ins - k_pre
         if k_ins:
-            notes.append(f"{k_ins} chữ Hán OCR chưa nhận được, ghi □.")
+            notes.append(f"{k_ins} chữ Hán OCR chưa nhận được, ghi □; cần đối chiếu ảnh gốc để nhập lại.")
         if k_pre:
-            notes.append(f"{k_pre} chữ Hán không đọc được (OCR hoặc nguồn khuyết), ghi □.")
+            notes.append(f"{k_pre} chữ Hán không đọc được (OCR hoặc nguồn khuyết), ghi □; cần đối chiếu ảnh gốc.")
         if sua_pa[r]:
             notes.append("Sửa phiên âm lỗi OCR theo chữ Hán: " + ", ".join(sua_pa[r]) + ".")
         if sua_han[r]:
-            notes.append("Sửa chữ Hán OCR theo phiên âm (chữ gần giống/cụm từ lặp): " + ", ".join(sua_han[r]) + ".")
+            notes.append("Sửa chữ Hán OCR theo phiên âm (chữ gần giống/cụm từ lặp): " + ", ".join(sua_han[r])
+                         + "; cần đối chiếu ảnh.")
         if che[r]:
             notes.append(f"{len(che[r])} chữ Hán OCR sai (không khớp âm: " + ", ".join(che[r])
-                         + "), ghi □.")
+                         + "), ghi □; cần đối chiếu ảnh gốc.")
         final.append(notes + out[r])
     return final
 

@@ -21,8 +21,12 @@ _UPPER_WORD = r"[A-ZÀ-ỸĐ]{2,}"
 _RUNNING_HEADER = re.compile(rf"(?:\b{_UPPER_WORD}\b[\s,.\-–:]*){{3,}}")
 _BOX_VARIANTS = re.compile(r"[■-▩▭-▰◼〓�]")
 _FOOTNOTE_INDEX = re.compile(r"\[\d{1,2}\]|\((?!1[5-9]\d\d|20\d\d)\d{1,2}\)")
+_PLACE_NOTE = re.compile(
+    r"[\s\-–?%*\]]*\b(?:Nay\s+(?:là|lá|thuộc)|(?:Muy|May|Vay/à|Ncy|Nuy|Nav|MMuy)(?:\s+(?:là|lá|thuộc))?)\s+"
+    r"(?:thôn|thân|xã|phường|làng|xóm|khu|thị\s+trấn)\b.*$", re.S)
 # Số đứng sau các từ này là số thật của bản dịch (ngày, tháng, năm, thứ...), phải giữ
-_NUMBER_CONTEXT = {"ngày", "tháng", "năm", "thứ", "mồng", "mùng", "số", "lần", "đội", "khoảng", "hơn", "gần"}
+_NUMBER_CONTEXT = {"ngày", "tháng", "năm", "thứ", "mồng", "mùng", "số", "lần", "đội", "khoảng", "hơn", "gần",
+                   "tròn", "thọ"}
 
 
 def _space_punct(s: str) -> str:
@@ -99,11 +103,39 @@ def clean_phien_am(text: str, readings: Readings | None = None, keep_upper: bool
     return _space_punct(" ".join(tokens))
 
 
+_NOTE_TAIL_MAX = 150
+_NEXT_SENTENCE = re.compile(r"[.!?]\s+(?=[A-ZÀ-ỸĐ])")
+
+
+def strip_place_notes(s: str) -> str:
+    """Bỏ chú thích địa danh hiện đại ('Nay là thôn …') khỏi dịch nghĩa.
+
+    Chú thích nằm cuối trang nên đuôi ngắn thì bỏ hết; đuôi dài (chú thích giữa văn bản) chỉ bỏ đến hết câu để
+    không mất phần dịch phía sau.
+    """
+    out, pos = [], 0
+    while True:
+        m = _PLACE_NOTE.search(s, pos)
+        if not m:
+            break
+        out.append(s[pos:m.start()])
+        tail = s[m.start():]
+        if len(tail) <= _NOTE_TAIL_MAX:
+            pos = len(s)
+            break
+        nxt = _NEXT_SENTENCE.search(tail)
+        pos = m.start() + nxt.end() if nxt else len(s)
+        out.append(" ")
+    out.append(s[pos:])
+    return re.sub(r"\s+", " ", "".join(out)).strip()
+
+
 def clean_dich_nghia(text: str, readings: Readings | None = None) -> str:
     if not text or text.strip() in (DN_MISSING, "[Sách gốc không có bản dịch]"):
         return DN_MISSING
     s = nfc(text)
     s = _drop_running_headers(s)
+    s = strip_place_notes(s)
     s = _FOOTNOTE_INDEX.sub(" ", s)
     # Chỉ mục chú thích dính chữ: 'Động*', 'Động%', 'Hưng Yên+'
     s = re.sub(r"(?<=\w)[*+%](?=\W|$)", "", s)

@@ -51,6 +51,23 @@ class CleaningTests(unittest.TestCase):
         self.assertEqual(clean_dich_nghia(""), "[...]")
 
 
+    def test_dich_nghia_drops_modern_place_note(self):
+        s = clean_dich_nghia("che chở cho dân. Kính cân thay] %Nay là thôn Xích Đằng, phường Lam Sơn, thành phố Hưng Yên")
+        self.assertEqual(s, "che chở cho dân. Kính cẩn thay!")
+        s = clean_dich_nghia("Ngày mùng 9 tháng 10 niên hiệu Thiệu Trị thứ 6 (1846) May là thân Thiết Tru. xã Bình Minh")
+        self.assertEqual(s, "Ngày mùng 9 tháng 10 niên hiệu Thiệu Trị thứ 6 (1846)")
+        self.assertEqual(clean_dich_nghia("Nay thân hãy phù hộ cho xã."), "Nay thân hãy phù hộ cho xã.")
+
+    def test_place_note_mid_text_keeps_following_sentence(self):
+        s = clean_dich_nghia("Sắc phong cho thần. Nay là thôn Xích Đằng, phường Lam Sơn, thành phố Hưng Yên. "
+                             + "Ngày mùng 9 tháng 10 niên hiệu Thiệu Trị thứ 6 (1846). " + "Kính cẩn thay! " * 12)
+        self.assertNotIn("thôn Xích Đằng", s)
+        self.assertIn("Ngày mùng 9 tháng 10 niên hiệu Thiệu Trị thứ 6 (1846)", s)
+
+    def test_dich_nghia_keeps_age(self):
+        self.assertEqual(clean_dich_nghia("mừng trẫm sinh nhật tròn 40 tuổi, ban chiếu báu"),
+                         "mừng trẫm sinh nhật tròn 40 tuổi, ban chiếu báu")
+
 class SegmentTests(unittest.TestCase):
     def test_short_header_merges_forward(self):
         self.assertEqual(split_phien_am("Sắc. Thần kỳ tướng hựu. Khâm tai! Tự Đức"),
